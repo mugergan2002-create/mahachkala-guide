@@ -15,9 +15,8 @@
         h1 { text-align: center; margin-bottom: 5px; }
         p.subtitle { text-align: center; color: #666; margin-top: 0; }
 
-        /* Стили карты */
         #map { 
-            height: 300px; 
+            height: 350px; 
             width: 100%; 
             border-radius: 20px; 
             margin-bottom: 20px; 
@@ -25,10 +24,13 @@
             z-index: 1;
         }
 
-        .search-box { display: flex; gap: 10px; margin-bottom: 20px; }
-        input { flex: 1; padding: 12px; border-radius: 12px; border: 1px solid #ccc; font-size: 16px; }
-        button { padding: 12px 20px; background: var(--primary); color: white; border: none; border-radius: 12px; font-weight: bold; cursor: pointer; }
+        .controls { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;}
+        input { flex: 1; padding: 12px; border-radius: 12px; border: 1px solid #ccc; font-size: 16px; min-width: 150px; }
         
+        button { padding: 12px 20px; border: none; border-radius: 12px; font-weight: bold; cursor: pointer; color: white; transition: 0.2s;}
+        .btn-find { background: var(--primary); flex-grow: 1; }
+        .btn-geo { background: #FF3B30; width: 100%; margin-top: 5px; } /* Красная кнопка */
+
         .place-card { background: white; padding: 15px; border-radius: 15px; margin-bottom: 10px; display: flex; align-items: center; gap: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
         .place-img { width: 60px; height: 60px; border-radius: 10px; object-fit: cover; }
         .place-info h3 { margin: 0 0 5px 0; font-size: 16px; }
@@ -38,14 +40,15 @@
 <body>
 
 <div class="container">
-    <h1>Махачкала Гид 📍</h1>
-    <p class="subtitle">Найди развлечения по карману</p>
+    <h1>Махачкала Гид ⛰️</h1>
+    <p class="subtitle">Куда сходить и что поесть</p>
 
     <div id="map"></div>
 
-    <div class="search-box">
-        <input type="number" id="budgetInput" placeholder="Твой бюджет (руб)...">
-        <button onclick="filterPlaces()">Найти</button>
+    <div class="controls">
+        <input type="number" id="budgetInput" placeholder="Бюджет (руб)...">
+        <button class="btn-find" onclick="filterPlaces()">Найти</button>
+        <button class="btn-geo" onclick="locateUser()">📍 Где я?</button>
     </div>
 
     <div id="results"></div>
@@ -54,65 +57,37 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 <script>
-    // 1. Инициализация карты (Координаты центра Махачкалы)
+    // Инициализация карты
     const map = L.map('map').setView([42.9831, 47.5047], 13);
 
-    // Добавляем слой карты (картинки улиц)
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors'
+        attribution: 'OpenStreetMap'
     }).addTo(map);
 
-    // Группа для маркеров, чтобы мы могли их удалять и добавлять новые
     let markersLayer = L.layerGroup().addTo(map);
+    let userMarker = null; // Переменная для метки пользователя
 
-    // 2. База данных с координатами (lat, lng)
     const places = [
-        {
-            name: "Джума-мечеть",
-            price: 0,
-            lat: 42.9694, lng: 47.4938,
-            img: "https://images.unsplash.com/photo-1590076215667-873d38356140?auto=format&fit=crop&w=100&q=80"
-        },
-        {
-            name: "Смотровая Тарки-Тау",
-            price: 0,
-            lat: 42.9550, lng: 47.4850,
-            img: "https://images.unsplash.com/photo-1621251343003-882250106981?auto=format&fit=crop&w=100&q=80"
-        },
-        {
-            name: "Кафе 'Дом 15'",
-            price: 600,
-            lat: 42.9845, lng: 47.5040,
-            img: "https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=100&q=80"
-        },
-        {
-            name: "Родопский бульвар",
-            price: 150, // Кофе
-            lat: 42.9860, lng: 47.5120,
-            img: "https://images.unsplash.com/photo-1493857671505-72967e2e2760?auto=format&fit=crop&w=100&q=80"
-        },
-        {
-            name: "Национальный музей",
-            price: 200,
-            lat: 42.9820, lng: 47.5055,
-            img: "https://images.unsplash.com/photo-1518998053502-51dd0c61ee07?auto=format&fit=crop&w=100&q=80"
-        }
+        { name: "Джума-мечеть", price: 0, lat: 42.9694, lng: 47.4938, img: "https://images.unsplash.com/photo-1590076215667-873d38356140?auto=format&fit=crop&w=100&q=80" },
+        { name: "Смотровая Тарки-Тау", price: 0, lat: 42.9550, lng: 47.4850, img: "https://images.unsplash.com/photo-1621251343003-882250106981?auto=format&fit=crop&w=100&q=80" },
+        { name: "Кафе 'Дом 15'", price: 600, lat: 42.9845, lng: 47.5040, img: "https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=100&q=80" },
+        { name: "Родопский бульвар", price: 150, lat: 42.9860, lng: 47.5120, img: "https://images.unsplash.com/photo-1493857671505-72967e2e2760?auto=format&fit=crop&w=100&q=80" },
+        { name: "Национальный музей", price: 200, lat: 42.9820, lng: 47.5055, img: "https://images.unsplash.com/photo-1518998053502-51dd0c61ee07?auto=format&fit=crop&w=100&q=80" },
+        { name: "Пляж Березка", price: 0, lat: 43.0040, lng: 47.4950, img: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=100&q=80" }
     ];
 
-    // Функция, которая рисует список и маркеры
-    function draw(placesToList) {
-        const resultsDiv = document.getElementById('results');
-        resultsDiv.innerHTML = "";
-        markersLayer.clearLayers(); // Удаляем старые метки
+    function draw(list) {
+        const div = document.getElementById('results');
+        div.innerHTML = "";
+        markersLayer.clearLayers();
 
-        if(placesToList.length === 0) {
-            resultsDiv.innerHTML = "<p align='center'>Ничего не найдено :(</p>";
+        if(list.length === 0) {
+            div.innerHTML = "<p align='center'>Пусто :(</p>";
             return;
         }
 
-        placesToList.forEach(p => {
-            // Добавляем карточку в список
-            resultsDiv.innerHTML += `
+        list.forEach(p => {
+            div.innerHTML += `
                 <div class="place-card">
                     <img src="${p.img}" class="place-img">
                     <div class="place-info">
@@ -121,27 +96,42 @@
                     </div>
                 </div>
             `;
-
-            // Добавляем метку на карту
-            L.marker([p.lat, p.lng])
-                .addTo(markersLayer)
-                .bindPopup(`<b>${p.name}</b><br>${p.price} ₽`);
+            L.marker([p.lat, p.lng]).addTo(markersLayer).bindPopup(`<b>${p.name}</b><br>${p.price} ₽`);
         });
     }
 
-    // Функция фильтрации
     function filterPlaces() {
         const budget = document.getElementById('budgetInput').value;
         if (!budget) return;
-        
-        // Оставляем только те, что дешевле бюджета
         const filtered = places.filter(p => p.price <= budget);
         draw(filtered);
     }
 
-    // При запуске показываем всё
-    draw(places); 
+    // --- НОВАЯ ФУНКЦИЯ: ОПРЕДЕЛЕНИЕ МЕСТОПОЛОЖЕНИЯ ---
+    function locateUser() {
+        map.locate({setView: true, maxZoom: 15});
+    }
 
+    // Когда карта нашла тебя
+    map.on('locationfound', function(e) {
+        if (userMarker) {
+            map.removeLayer(userMarker);
+        }
+        // Рисуем красный кружок там, где ты
+        userMarker = L.circleMarker(e.latlng, {
+            radius: 10,
+            color: 'red',
+            fillColor: '#f03',
+            fillOpacity: 0.5
+        }).addTo(map).bindPopup("Ты здесь!").openPopup();
+    });
+
+    // Если ошибка (например, запретил доступ к гео)
+    map.on('locationerror', function(e) {
+        alert("Не удалось определить местоположение. Проверьте настройки GPS.");
+    });
+
+    draw(places); 
 </script>
 
 </body>
